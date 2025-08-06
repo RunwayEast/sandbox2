@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bouncing Tiny K Mouse</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden; /* Prevent scrollbars */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: #f0f0f0; /* Light grey background */
+            font-family: "Inter", sans-serif;
+        }
+
+        canvas {
+            background-color: white;
+            border-radius: 1rem; /* Rounded corners for the canvas */
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1); /* Subtle shadow */
+            display: block;
+            width: 90%; /* Responsive width */
+            max-width: 600px; /* Max width for larger screens */
+            aspect-ratio: 1 / 1; /* Keep canvas square */
+        }
+
+        .message-box {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 1rem 2rem;
+            border-radius: 0.75rem;
+            font-size: 1.25rem;
+            text-align: center;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease-in-out, visibility 0.3s ease-in-out;
+            z-index: 1000;
+        }
+
+        .message-box.show {
+            opacity: 1;
+            visibility: visible;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="bouncingBallCanvas"></canvas>
+    <div id="messageBox" class="message-box"></div>
+
+    <script>
+        // Get the canvas element and its 2D rendering context
+        const canvas = document.getElementById('bouncingBallCanvas');
+        const ctx = canvas.getContext('2d');
+        const messageBox = document.getElementById('messageBox');
+
+        // Mouse properties
+        let mouse = {
+            x: canvas.width / 2, // Initial X position (center of canvas)
+            y: canvas.height / 2, // Initial Y position (center of canvas)
+            size: 70, // General size for the mouse (increased for cuter proportions)
+            color: '#A9A9A9', // Slightly darker grey for the mouse body
+            earColor: '#D3D3D3', // Lighter grey for ears
+            noseColor: '#FF69B4', // Pink nose for cuteness!
+            eyeColor: '#333333', // Black for eyes
+            labelColor: '#333333', // Darker color for the label
+            velocityY: 0, // Vertical velocity of the mouse
+            gravity: 0.5, // Gravity effect
+            bounceFactor: 0.7, // How much energy is retained after a bounce (0 to 1)
+            isBouncing: false, // Flag to indicate if the mouse is currently bouncing
+            bounceHeight: 150 // How high the mouse bounces when clicked
+        };
+
+        // Function to draw the mouse on the canvas
+        function drawMouse() {
+            const centerX = mouse.x;
+            const centerY = mouse.y;
+            const bodyWidth = mouse.size * 1.2;
+            const bodyHeight = mouse.size * 0.9; // Slightly rounder body
+            const earRadius = mouse.size * 0.3; // Larger ears
+            const noseRadius = mouse.size * 0.08;
+            const tailLength = mouse.size * 0.7;
+
+            // Save the current canvas state (important before transformations)
+            ctx.save();
+
+            // Translate to the center of the mouse for easier drawing
+            ctx.translate(centerX, centerY);
+
+            // Draw body (rounded rectangle/ellipse)
+            ctx.beginPath();
+            ctx.ellipse(0, 0, bodyWidth / 2, bodyHeight / 2, 0, 0, Math.PI * 2);
+            ctx.fillStyle = mouse.color;
+            ctx.fill();
+            ctx.closePath();
+
+            // Draw ears
+            ctx.beginPath();
+            // Left ear outer
+            ctx.arc(-bodyWidth * 0.35, -bodyHeight * 0.45, earRadius, 0, Math.PI * 2);
+            // Right ear outer
+            ctx.arc(bodyWidth * 0.35, -bodyHeight * 0.45, earRadius, 0, Math.PI * 2);
+            ctx.fillStyle = mouse.earColor;
+            ctx.fill();
+            ctx.closePath();
+
+            ctx.beginPath();
+            // Left ear inner (pinkish)
+            ctx.arc(-bodyWidth * 0.35, -bodyHeight * 0.45, earRadius * 0.6, 0, Math.PI * 2);
+            // Right ear inner (pinkish)
+            ctx.arc(bodyWidth * 0.35, -bodyHeight * 0.45, earRadius * 0.6, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFC0CB'; // Light pink
+            ctx.fill();
+            ctx.closePath();
+
+
+            // Draw nose
+            ctx.beginPath();
+            ctx.arc(bodyWidth * 0.45, 0, noseRadius, 0, Math.PI * 2);
+            ctx.fillStyle = mouse.noseColor; // Pink nose
+            ctx.fill();
+            ctx.closePath();
+
+            // Draw eyes
+            ctx.beginPath();
+            // Left eye
+            ctx.arc(-bodyWidth * 0.2, -bodyHeight * 0.15, mouse.size * 0.05, 0, Math.PI * 2);
+            // Right eye
+            ctx.arc(bodyWidth * 0.2, -bodyHeight * 0.15, mouse.size * 0.05, 0, Math.PI * 2);
+            ctx.fillStyle = mouse.eyeColor;
+            ctx.fill();
+            ctx.closePath();
+
+            // Draw tail (simple line)
+            ctx.beginPath();
+            ctx.moveTo(-bodyWidth * 0.5, bodyHeight * 0.2); // Start near the back of the body
+            ctx.lineTo(-bodyWidth * 0.5 - tailLength, bodyHeight * 0.2 + tailLength * 0.3); // Curve slightly
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = mouse.color;
+            ctx.stroke();
+            ctx.closePath();
+
+            // Draw the label 'tiny k'
+            ctx.fillStyle = mouse.labelColor;
+            ctx.font = `${mouse.size * 0.3}px 'Inter', sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('tiny k', 0, 0); // Centered on the mouse
+
+            // Restore the canvas state
+            ctx.restore();
+        }
+
+        // Function to update the mouse's position and handle bouncing
+        function update() {
+            if (mouse.isBouncing) {
+                // Apply gravity to vertical velocity
+                mouse.velocityY += mouse.gravity;
+                // Update mouse's Y position based on velocity
+                mouse.y += mouse.velocityY;
+
+                // Check for collision with the bottom of the canvas
+                // We use mouse.size as a general "radius" for collision detection
+                if (mouse.y + mouse.size / 2 > canvas.height) {
+                    mouse.y = canvas.height - mouse.size / 2; // Position mouse at the bottom edge
+                    mouse.velocityY *= -mouse.bounceFactor; // Reverse velocity and apply bounce factor
+
+                    // If velocity is very small, stop bouncing
+                    if (Math.abs(mouse.velocityY) < 1) {
+                        mouse.isBouncing = false;
+                        mouse.velocityY = 0;
+                        // Ensure it's exactly at the bottom when stopped
+                        mouse.y = canvas.height - mouse.size / 2;
+                    }
+                }
+                // Check for collision with the top of the canvas (if it goes too high)
+                if (mouse.y - mouse.size / 2 < 0) {
+                    mouse.y = mouse.size / 2; // Position mouse at the top edge
+                    mouse.velocityY *= -mouse.bounceFactor; // Reverse velocity
+                }
+            } else {
+                // If not bouncing, ensure it's at the "ground" level
+                mouse.y = canvas.height - mouse.size / 2;
+                mouse.velocityY = 0;
+            }
+        }
+
+        // Main animation loop
+        function animate() {
+            // Clear the entire canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Update mouse's state
+            update();
+
+            // Draw the mouse
+            drawMouse();
+
+            // Request the next animation frame
+            requestAnimationFrame(animate);
+        }
+
+        // Function to show a temporary message
+        function showMessage(message, duration = 2000) {
+            messageBox.textContent = message;
+            messageBox.classList.add('show');
+            setTimeout(() => {
+                messageBox.classList.remove('show');
+            }, duration);
+        }
+
+
+        // Event listener for canvas clicks
+        canvas.addEventListener('click', (event) => {
+            // Calculate click position relative to canvas
+            const rect = canvas.getBoundingClientRect();
+            const clickX = event.clientX - rect.left;
+            const clickY = event.clientY - rect.top;
+
+            // Check if the click was on the mouse (using a circular bounding box for simplicity)
+            const distance = Math.sqrt(
+                (clickX - mouse.x) * (clickX - mouse.x) +
+                (clickY - mouse.y) * (clickY - mouse.y)
+            );
+
+            if (distance < mouse.size / 2) { // Use half of 'size' as the radius for click detection
+                // If clicked on the mouse, make it bounce
+                if (!mouse.isBouncing) {
+                    mouse.isBouncing = true;
+                    // Give it an initial upward velocity to reach bounceHeight
+                    mouse.velocityY = -Math.sqrt(2 * mouse.gravity * mouse.bounceHeight);
+                    showMessage("tiny k time! 🎉"); // Updated message
+                } else {
+                    showMessage("Already bouncing! ✨");
+                }
+            } else {
+                showMessage("Missed tiny k! 🎯");
+            }
+        });
+
+        // Handle canvas resizing to maintain responsiveness
+        function resizeCanvas() {
+            // Set canvas dimensions based on its computed style (which is responsive)
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+
+            // Adjust mouse's initial position if the canvas size changes
+            if (!mouse.isBouncing) {
+                mouse.x = canvas.width / 2;
+                mouse.y = canvas.height - mouse.size / 2; // Keep it at the bottom
+            } else {
+                // If bouncing, ensure x position is still centered
+                mouse.x = canvas.width / 2;
+                // Y position will be handled by the update loop
+            }
+
+            // Redraw the mouse immediately after resize
+            drawMouse();
+        }
+
+        // Initial canvas resize and start animation
+        window.addEventListener('load', () => {
+            resizeCanvas(); // Set initial size
+            animate(); // Start the animation loop
+        });
+
+        // Listen for window resize events to adjust canvas
+        window.addEventListener('resize', resizeCanvas);
+
+    </script>
+</body>
+</html>
